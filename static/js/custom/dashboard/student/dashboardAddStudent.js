@@ -2005,6 +2005,34 @@ function showStudentListingWithQueries(elementId, argument, isB2BSchool){
 	$('#'+elementId).dataTable().fnSetFilteringEnterPress();
 }
 
+// Director-only soft delete / rollback for the Manage Student list.
+// Confirms via the shared modal, hits the status endpoint, then reloads the
+// DataTable in place so the row disappears without a full page refresh.
+function confirmStudentDelete(studentId){
+	var url = CONTEXT_PATH + 'dashboard/add-student-content?moduleId=student&controllType=delete&id=' + studentId + '&preId=0&openMode=';
+	$('#deleteErrorWarning').attr('onclick', "$('#remarksModal').modal('hide');studentStatusChangeAjax('" + url + "');");
+	$('#remarksModal').modal('show');
+	return false;
+}
+function confirmStudentRollback(studentId){
+	var url = CONTEXT_PATH + 'dashboard/add-student-content?moduleId=student&controllType=resetDelete&id=' + studentId + '&preId=0&openMode=';
+	$('#resetDeleteErrorWarning').attr('onclick', "$('#remarksresetDelete').modal('hide');studentStatusChangeAjax('" + url + "');");
+	$('#remarksresetDelete').modal('show');
+	return false;
+}
+function studentStatusChangeAjax(url){
+	$.ajax({
+		url: url,
+		type: 'POST',
+		complete: function(){
+			if ($.fn.dataTable.isDataTable('#manageStudent')) {
+				$('#manageStudent').DataTable().ajax.reload(null, false);
+			}
+		}
+	});
+	return false;
+}
+
 function uploadStudentDocuments(formId, moduleId, msg, openMode){
 	if(!validateRequestForStudentDocs(formId,moduleId)){
 		return false;

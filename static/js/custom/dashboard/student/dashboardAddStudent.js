@@ -1899,8 +1899,26 @@ function showStudentListingWithQueries(elementId, argument, isB2BSchool){
 		console.log('isB2BSchool = ' +isB2BSchool);
 		if(isDataTable){
 			$('#'+elementId).dataTable().fnDestroy();
+			// The column set can change between tabs (Pending Fee), so drop the old header too.
+			$('#'+elementId).empty();
 		}
 	//}
+	// Payment Pending list: Reg No + Roll No and Name + Grade share a column, plus a Fee Details column.
+	var isPaymentPending = argument.indexOf('studentStatus=paymentpending') > -1;
+	function esc(v) { return $('<div>').text(v == null ? '' : v).html(); }
+	var regRollColumn = { "data": "registrationNo", "name": "registrationNo", "title": "Reg. No / Roll No", "width": "16%", "defaultContent": "",
+		"render": function (data, type, row) {
+			var reg = data && data !== '0' ? data : '-';
+			var roll = row.rollNo && row.rollNo !== '0' ? row.rollNo : '-';
+			return '<div><b style="font-size:13px;font-weight: bold;">Reg. No:</b> <span style="font-size:15px;">' + esc(reg) + '</span></div>'
+				+ '<div><b style="font-size:13px;font-weight: bold;">Roll No:</b> <span style="font-size:15px;">' + esc(roll) + '</span></div>';
+		} };
+	var nameGradeColumn = { "data": "studentName", "name": "studentName", "title": "Student Name / Grade", "width": "20%",
+		"render": function (data, type, row) {
+			return '<div><b style="font-size:13px;font-weight: bold;">Name:</b> <span style="font-size:15px;">' + esc(data) + '</span></div>'
+				+ '<div><b style="font-size:13px;font-weight: bold;">Grade:</b> <span style="font-size:14px;">' + esc(row.standardName) + '</span></div>';
+		} };
+	var feeDetailsColumn = { "data": "feeDetails", "name": "feeDetails", "title": "Fee Details", "width": "20%", "defaultContent": "", "orderable": false };
 	
 	//$('#'+elementId).empty();
 	
@@ -1939,16 +1957,22 @@ function showStudentListingWithQueries(elementId, argument, isB2BSchool){
 	        		$('td:first-child + td', nRow).addClass('orange');
 	        	}
 	        },
-	        "columns": [
-		         { "data": "sno", "name" : "sno", "title" : "S.No"  },
-		         { "data": "registrationNo", "name" : "registrationNo" , "title" : "Registration No", "defaultContent": ""},
-		         { "data": "rollNo", "name" : "rollNo" , "title" : "Roll No"},
-		         { "data": "studentName", "name" : "studentName" , "title" : "Student Name"},
-		         { "data": "studentEmail", "name" : "studentEmail" , "title" : "Email", "defaultContent": ""},
-		         { "data": "standardName", "name" : "standardName" , "title" : "Standard Name"},
-		         //{ "data": "formStatus", "name" : "formStatus" , "title" : "Status"},
-//		         { "data": "addedDate", "name" : "addedDate" , "title" : "Added Date"},
-		         { "data": "action", "name" : "action" , "title" : "Action"}
+	        "autoWidth": false,
+	        "columns": isPaymentPending ? [
+		         { "data": "sno",            "name": "sno",            "title": "S.No",            "width": "5%"  },
+		         regRollColumn,
+		         nameGradeColumn,
+		         { "data": "formStatus",     "name": "formStatus",     "title": "Status",           "width": "17%", "defaultContent": "" },
+		         feeDetailsColumn,
+		         { "data": "action",         "name": "action",         "title": "Action",           "width": "10%" }
+	         ] : [
+		         { "data": "sno",            "name": "sno",            "title": "S.No",            "width": "5%"  },
+		         { "data": "registrationNo", "name": "registrationNo", "title": "Registration No", "width": "16%", "defaultContent": "" },
+		         { "data": "rollNo",         "name": "rollNo",         "title": "Roll No",          "width": "10%" },
+		         { "data": "studentName",    "name": "studentName",    "title": "Student Name",     "width": "22%" },
+		         { "data": "standardName",   "name": "standardName",   "title": "Grade",            "width": "18%" },
+		         { "data": "formStatus",     "name": "formStatus",     "title": "Status",           "width": "17%", "defaultContent": "" },
+		         { "data": "action",         "name": "action",         "title": "Action",           "width": "12%" }
 	         ]
 		});
 	}else{
@@ -1987,18 +2011,28 @@ function showStudentListingWithQueries(elementId, argument, isB2BSchool){
 	        		$('td:first-child + td', nRow).addClass('orange');
 	        	}
 	        },
-	        "columns": [
-		         { "data": "sno", "name" : "sno", "title" : "S.No"  },
-		         { "data": "registrationNo", "name" : "registrationNo" , "title" : "Registration No", "defaultContent": ""},
-		         { "data": "rollNo", "name" : "rollNo" , "title" : "Roll No"},
-		         { "data": "studentName", "name" : "studentName" , "title" : "Student Name"},
-		         { "data": "studentEmail", "name" : "studentEmail" , "title" : "Email", "defaultContent": ""},
-		         { "data": "consultantName", "name" : "consultantName" , "title" : "Added By"},
-		         { "data": "schoolName", "name" : "schoolName" , "title" : "School Name"},
-		         { "data": "standardName", "name" : "standardName" , "title" : "Standard Name"},
-		         { "data": "formStatus", "name" : "formStatus" , "title" : "Status"},
-		         { "data": "addedDate", "name" : "addedDate" , "title" : "Added Date"},
-		         { "data": "action", "name" : "action" , "title" : "Action"}
+	        "autoWidth": false,
+	        "columns": isPaymentPending ? [
+		         { "data": "sno",            "name": "sno",            "title": "S.No",            "width": "4%"  },
+		         regRollColumn,
+		         nameGradeColumn,
+		         { "data": "consultantName", "name": "consultantName", "title": "Added By",         "width": "10%" },
+		         { "data": "schoolName",     "name": "schoolName",     "title": "School",           "width": "13%" },
+		         { "data": "formStatus",     "name": "formStatus",     "title": "Status",           "width": "10%" },
+		         { "data": "addedDate",      "name": "addedDate",      "title": "Added Date",       "width": "9%" },
+		         feeDetailsColumn,
+		         { "data": "action",         "name": "action",         "title": "Action" }
+	         ] : [
+		         { "data": "sno",            "name": "sno",            "title": "S.No",            "width": "4%"  },
+		         { "data": "registrationNo", "name": "registrationNo", "title": "Reg. No",         "width": "14%", "defaultContent": "" },
+		         { "data": "rollNo",         "name": "rollNo",         "title": "Roll No",          "width": "11%" },
+		         { "data": "studentName",    "name": "studentName",    "title": "Student Name",     "width": "16%" },
+		         { "data": "consultantName", "name": "consultantName", "title": "Added By",         "width": "11%" },
+		         { "data": "schoolName",     "name": "schoolName",     "title": "School",           "width": "14%" },
+		         { "data": "standardName",   "name": "standardName",   "title": "Grade",            "width": "10%" },
+		         { "data": "formStatus",     "name": "formStatus",     "title": "Status",           "width": "10%" },
+		         { "data": "addedDate",      "name": "addedDate",      "title": "Added Date",       "width": "10%" },
+		         { "data": "action",         "name": "action",         "title": "Action" }
 	         ]
 		});
 	}

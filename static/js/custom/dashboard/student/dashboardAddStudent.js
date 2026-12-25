@@ -216,15 +216,20 @@ function setPreviousSubjects(){
 }
 
 function getPreCalMarks(modalId){
+	// The previous qualification checks run here, on the modal's Save, not only on the form's Save.
+	if (!validatePreviousQualificationBlocks()) {
+		return false;
+	}
 	var flag = calcMarks();
 	if(flag){
 		calculatePreviousMarks();
 		var subjectFlag = isSame();
 		if(subjectFlag){
 			$('#'+modalId).modal('hide');
+			openCurrentSubjectAfterPrevious();
 		}else{
 			var msg ='Previous subjects are different from current subjects';
-			var warningYes = "getPreviousQualification(true);$('#warningMessageId').modal('hide');";
+			var warningYes = "getPreviousQualification(true);$('#warningMessageId').modal('hide');openCurrentSubjectAfterPrevious();";
 			var warningNo = "$('#warningMessageId').modal('hide');";
 			$('#warningYes').attr('onclick',warningYes);
 			$('#warningNo').attr('onclick',warningNo);
@@ -242,29 +247,8 @@ function getPreviousQualification(flag){
 	
 	var studentPreQualficationDTO = {};
 	if(flag){
-		if ($("#previousYearOfPassing1").val()==null || $("#previousYearOfPassing1").val()==0 ) {
-			showMessage(true, 'Please fill previous qualification');
+		if (!validatePreviousQualificationBlocks()) {
 			return false
-		}
-		if ($("#passingPercentage1").val()==undefined || $("#passingPercentage1").val()=='' ) {
-			showMessage(true, 'Please enter Percentage Scored in previous qualification');
-			return false
-		}
-		var passingPercentage = parseFloat($("#passingPercentage1").val());
-		if(passingPercentage>100 || passingPercentage <0){
-			showMessage(true, 'Obtained marks percentage shouldn\'t more than 100.00');
-			return false
-		}
-		if($('#standardId').val()==8 || $('#standardId').val()==9 || $('#standardId').val()==10){
-			if ($("#passingPercentage2").val()==undefined || $("#passingPercentage2").val()=='' ) {
-				showMessage(true, 'Please enter Percentage Scored in previous qualification');
-				return false
-			}
-			passingPercentage = parseFloat($("#passingPercentage2").val());
-			if(passingPercentage>100 || passingPercentage <0){
-				showMessage(true, 'Obtained marks percentage shouldn\'t more than 100.00');
-				return false
-			}
 		}
 	}
 	studentPreQualficationDTO['rollNo'] = $("#previousRollNo1").val();
@@ -373,7 +357,7 @@ function showCurrentSubject(flag, sessionStartDate){
 				calculateCurrentSubjects();
 			}
 		}else{
-			showMessage(true, 'Please select standard');
+			showMessage(true, 'Please select grade');
 		}
 	}
 }
@@ -387,7 +371,7 @@ function showPreviousQualification(flag){
 		if($('#standardId').val()>0){
 			$('#previousQualificationModal').modal({backdrop: 'static', keyboard: false});
 		}else{
-			showMessage(true, 'Please select standard');
+			showMessage(true, 'Please select grade');
 		}
 	}
 	$('#previousQualification2').hide();
@@ -429,7 +413,7 @@ function showPreviousQualification(flag){
 //	if($('#standardId').val()>0){
 //		$('#previousMarksModal').modal({backdrop: 'static', keyboard: false});
 //	}else{
-//		showMessage(true, 'Please select standard');
+//		showMessage(true, 'Please select grade');
 //	}
 //}
 function deserialize(values){
@@ -498,7 +482,7 @@ function removesSubjectAndMarks(standardId, sessionStartDate, flag){
 		var warningNo = "$('#warningMessageId').modal('hide');rollbackStandardId()";
 		$('#warningYes').attr('onclick',warningYes);
 		$('#warningNo').attr('onclick',warningNo);
-		$('#warnningMessageText').text('If you change  the standard then relevant data will be lost?');
+		$('#warnningMessageText').text('If you change the grade then relevant data will be lost?');
 		$('#warningMessageId').modal({backdrop: 'static', keyboard: false});
 	}else{
 		chageSubjects(standardId, sessionStartDate);
@@ -624,7 +608,7 @@ function resetForm(formId){
 	$('#dob').val('');
 	$('#motherName').val('');
 	$('#fatherName').val('');
-	$('#nationalty').val('0');
+	$('#nationalty').val('101');
 	$('#subjectCompId').html('')
 	$('#subjectId').html('')
 	$('#countSubject').text('0');
@@ -643,6 +627,8 @@ function resetForm(formId){
 	$('#contactPNumber').val('');
 	$('#contactCode').val('');
 	$('#parentEmail').val('');
+	$('#fatherMobile, #motherMobile, #fatherEmail, #motherEmail').val('');
+	$('#fatherIsdCode, #motherIsdCode').val('91');
 	$('#parentIncome').val('');
 	$('#studentNumber').val('');
 	$('#studentEmail').val('');
@@ -742,6 +728,10 @@ function resetForm(formId){
 	$('#fileParentThumb').prev('span').prev('label').removeClass('green');
 	$('#fileParentThumb').prev('span').prev('label').html('<i class="fa fa-cloud-upload"></i> Click here to upload');
 	$('#fileParentThumb').prev('span').html('');
+	$.each(['fileFatherAadhaar', 'fileMotherAadhaar'], function (i, id) {
+		$('#' + id).prev('span').prev('label').removeClass('green').html('<i class="fa fa-cloud-upload"></i> Click here to upload');
+		$('#' + id).prev('span').html('');
+	});
 	$("#studentId").val('');
 	$("#studentPreId").val('');
 	$("#userId").val(userId);
@@ -939,6 +929,18 @@ function getRequestForAddStudent(formId,moduleId){
 		addStudentListDTO['studentEmail'] = $("#studentEmail").val();
 		addStudentListDTO['courseType'] = $("#courseType").val();
 		
+		if ($('#fatherMobile').length) {
+			syncParentContactFields();
+			addStudentListDTO['fatherMobile'] = $.trim($('#fatherMobile').val());
+			addStudentListDTO['fatherIsdCode'] = $('#fatherIsdCode').val();
+			addStudentListDTO['fatherEmail'] = $.trim($('#fatherEmail').val());
+			addStudentListDTO['motherMobile'] = $.trim($('#motherMobile').val());
+			addStudentListDTO['motherIsdCode'] = $('#motherIsdCode').val();
+			addStudentListDTO['motherEmail'] = $.trim($('#motherEmail').val());
+			addStudentListDTO['fatherIdDocPath'] = prevUploadedName('fileFatherAadhaar');
+			addStudentListDTO['motherIdDocPath'] = prevUploadedName('fileMotherAadhaar');
+			addStudentListDTO['parentEmail'] = $("#parentEmail").val();
+		}
 		addStudentListDTO['contactNumber'] = $("#contactPNumber").val();
 		addStudentListDTO['isdCode'] = $("#contactCode").val();
 		
@@ -1305,11 +1307,20 @@ function validateRequestForAddStudent(formId,moduleId, MIN_SUBJECT, MAX_SUBJECT)
 			showMessage(true, 'zipcode is required');
 			return false
 		}
+		// Same rule as the server (ValidatorUtil.isValidPin): at least 6 characters.
+		if ($.trim($("#pincode").val()).length < 6) {
+			showMessage(true, 'Zipcode is not valid');
+			return false
+		}
 		if ($("#address").val()==undefined  || $("#address").val()=="") {
 			showMessage(true, 'Address is required');
 			return false
 		}
-		if ($("#contactPNumber").val()=="") {
+		if ($('#fatherMobile').length) {
+			if (!validateParentContacts()) {
+				return false;
+			}
+		} else if ($("#contactPNumber").val()=="") {
 			showMessage(true, 'Contact Number is required');
 			return false
 		}
@@ -1337,7 +1348,7 @@ function validateRequestForAddStudent(formId,moduleId, MIN_SUBJECT, MAX_SUBJECT)
 			return false
 		}
 		if ($("#standardId").val()==null || $("#standardId").val()==0 ) {
-			showMessage(true, 'Standard is required');
+			showMessage(true, 'Grade is required');
 			return false
 		}
 		if(parseInt($("#countSubject").text())<parseInt(MIN_SUBJECT)){
@@ -1355,30 +1366,8 @@ function validateRequestForAddStudent(formId,moduleId, MIN_SUBJECT, MAX_SUBJECT)
 			showMessage(true, 'Please select at least 1 subject.');
 			return false
 		}
-		if ($("#previousYearOfPassing1").val()==null || $("#previousYearOfPassing1").val()==0 ) {
-			showMessage(true, 'Please fill previous qualification');
+		if (!validatePreviousQualificationBlocks()) {
 			return false
-		}
-		
-		if ($("#passingPercentage1").val()==undefined || $("#passingPercentage1").val()=='' ) {
-			showMessage(true, 'Please enter Percentage Scored in previous qualification');
-			return false
-		}
-		var passingPercentage = parseFloat($("#passingPercentage1").val());
-		if(passingPercentage>100 || passingPercentage <0){
-			showMessage(true, 'Obtained marks percentage shouldn\'t more than 100.00');
-			return false
-		}
-		if($('#standardId').val()==8 || $('#standardId').val()==9 || $('#standardId').val()==10){
-			if ($("#passingPercentage2").val()==undefined || $("#passingPercentage2").val()=='' ) {
-				showMessage(true, 'Please enter Percentage Scored in previous qualification');
-				return false
-			}
-			passingPercentage = parseFloat($("#passingPercentage2").val());
-			if(passingPercentage>100 || passingPercentage <0){
-				showMessage(true, 'Obtained marks percentage shouldn\'t more than 100.00');
-				return false
-			}
 		}
 		
 		var imageName = $("#fileStudentSign").prev('span').prev('label').text().split('.').pop().toLowerCase().trim();
@@ -1410,8 +1399,11 @@ function validateRequestForAddStudent(formId,moduleId, MIN_SUBJECT, MAX_SUBJECT)
 				return false
 			}
 		}
+		if (!validateMandatoryStudentDocs()) {
+			return false
+		}
 		
-		if(USER_ROLE!=4 ){
+		if(USER_ROLE!=4 && USER_ROLE!=14){
 			if ($("#chkVerified").is(":checked")) {
 				
 			}else{
@@ -1433,6 +1425,9 @@ function validateRequestForAddStudent(formId,moduleId, MIN_SUBJECT, MAX_SUBJECT)
 }
 
 function calculatePreviousMarksForCalculation(modalId){
+	if (modalId == 'currentSubjectModal' && !validateCurrentSubjectCount()) {
+		return false;
+	}
 	/*
 	var selectedSubjectCount=PRESERVE_CURRENT_SUBJECTS.split(',').length;
 	var msg ='';
@@ -2628,7 +2623,7 @@ function validateRequestForBankAccountDetails(formId, entityId, standardId){
 	}
 	
 	if (standardId==null || standardId==0) {
-		showMessage(true, 'Standard is required');
+		showMessage(true, 'Grade is required');
 		return false
 	}
 	
@@ -2653,9 +2648,8 @@ function renderBasicDetails(formId){
 		$('#studentAlreadyInSchool').remove();
 		$('#studentName').after(html);
 	}else{
-		var html='<span id="studentAlreadyInSchool">'+responseData['message']+'</span>';
+		// No matching student: show nothing.
 		$('#studentAlreadyInSchool').remove();
-		$('#studentName').after(html);
 	}
 }
 
@@ -2683,4 +2677,178 @@ function getStudentBasicDetails(formId) {
 		}
 	});
 	return responseData;
+}
+
+
+/* ---- Old Add Student form: father's / mother's mobile and email ---- */
+// Fills the old single parent contact fields (still saved on the student) from the father's, else the mother's, values.
+function syncParentContactFields() {
+	var fm = $.trim($('#fatherMobile').val()), mm = $.trim($('#motherMobile').val());
+	if (fm != '') {
+		$('#contactPNumber').val(fm); $('#contactCode').val($('#fatherIsdCode').val());
+	} else if (mm != '') {
+		$('#contactPNumber').val(mm); $('#contactCode').val($('#motherIsdCode').val());
+	} else {
+		$('#contactPNumber').val(''); $('#contactCode').val('');
+	}
+	var fe = $.trim($('#fatherEmail').val()), me = $.trim($('#motherEmail').val());
+	$('#parentEmail').val(fe != '' ? fe : me);
+}
+
+function validateParentContacts() {
+	var fm = $.trim($('#fatherMobile').val()), mm = $.trim($('#motherMobile').val());
+	if (fm == '' && mm == '') {
+		showMessage(true, "Father's or mother's mobile number is required");
+		return false;
+	}
+	var parents = [['Father', fm, $('#fatherIsdCode').val()], ['Mother', mm, $('#motherIsdCode').val()]];
+	for (var i = 0; i < parents.length; i++) {
+		var p = parents[i];
+		if (p[1] == '') { continue; }
+		if (!p[2]) { showMessage(true, p[0] + "'s ISD code is required"); return false; }
+		if (!/^[0-9]{6,15}$/.test(p[1]) || (p[2] == '91' && !/^[6-9][0-9]{9}$/.test(p[1]))) {
+			showMessage(true, p[0] + "'s mobile number is invalid");
+			return false;
+		}
+	}
+	// The student's contact number (when given) must differ from both parents' numbers; father and mother may share one.
+	var sn = ($('#studentNumber').val() || '').replace(/[^0-9]/g, '');
+	if (sn != '' && ((fm != '' && (sn == fm || sn.slice(-fm.length) == fm)) || (mm != '' && (sn == mm || sn.slice(-mm.length) == mm)))) {
+		showMessage(true, "Student contact number must be different from the father's and mother's mobile number");
+		return false;
+	}
+	var fe = $.trim($('#fatherEmail').val()).toLowerCase(), me = $.trim($('#motherEmail').val()).toLowerCase();
+	var se = $.trim($('#studentEmail').val()).toLowerCase();
+	if (fe != '' && !validateEmail(fe)) { showMessage(true, "Father's Email Id is invalid"); return false; }
+	if (me != '' && !validateEmail(me)) { showMessage(true, "Mother's Email Id is invalid"); return false; }
+	if (se != '' && (se == fe || se == me)) {
+		showMessage(true, "Student Email Id must be different from the father's and mother's Email Id");
+		return false;
+	}
+	return true;
+}
+
+function resendParentMobileLink(parentType, btn) {
+	var input = parentType == 'MOTHER' ? $('#motherMobile') : $('#fatherMobile');
+	if ($.trim(input.val()) != $.trim(input.attr('data-saved') || '')) {
+		showMessage(true, 'The mobile number was changed. Save the form; the link goes to the new number.');
+		return;
+	}
+	$(btn).prop('disabled', true);
+	$.ajax({
+		type: 'POST',
+		url: getURLForHTML('dashboard', 'resend-parent-mobile-link'),
+		data: { studentId: $('#studentId').val(), parentType: parentType },
+		dataType: 'json',
+		success: function (r) {
+			showMessage(r.status != '1', r.message || 'Done');
+		},
+		error: function () { showMessage(true, 'Could not send the link. Please try again.'); },
+		complete: function () { setTimeout(function () { $(btn).prop('disabled', false); }, 30000); }
+	});
+}
+
+
+/* Previous qualification: the first block (Grade 10, or the grade before) is fully mandatory - roll no,
+   school, year, board, marksheet and percentage. The Grade 11 block for Grade 12 students is optional. */
+function prevUploadedName(inputId) {
+	var t = $.trim($('#' + inputId).prev('span').prev('label').text());
+	return (t == '' || t.toLowerCase() == 'click here to upload') ? '' : t;
+}
+function validatePreviousQualificationBlocks() {
+	var g = $('.previousGrage1').first().text() || '10';
+	var label = 'Grade ' + $.trim(g) + ' ';
+	if ($.trim($('#previousRollNo1').val()) == '') { showMessage(true, label + 'Roll No is required in previous qualification'); return false; }
+	if ($.trim($('#previousSchoolName1').val()) == '') { showMessage(true, label + 'School Name is required in previous qualification'); return false; }
+	if ($('#previousYearOfPassing1').val() == null || $('#previousYearOfPassing1').val() == 0) { showMessage(true, label + 'Year of Passing is required in previous qualification'); return false; }
+	if ($.trim($('#previousNameOfBoard1').val()) == '') { showMessage(true, label + 'Name of Board is required in previous qualification'); return false; }
+	if (prevUploadedName('fileuploadPreviousMarks11') == '') { showMessage(true, 'Please upload the ' + label + 'marksheet in previous qualification'); return false; }
+	var p1 = $('#passingPercentage1').val();
+	if (p1 == undefined || $.trim(p1) == '') { showMessage(true, 'Please enter Percentage Scored in previous qualification'); return false; }
+	var p = parseFloat(p1);
+	if (isNaN(p) || p > 100 || p < 0) { showMessage(true, 'Obtained marks percentage shouldn\'t more than 100.00'); return false; }
+	if ($('#standardId').val() == 8 || $('#standardId').val() == 9 || $('#standardId').val() == 10) {
+		var p2 = $('#passingPercentage2').val();
+		if (p2 != undefined && $.trim(p2) != '') {
+			p = parseFloat(p2);
+			if (isNaN(p) || p > 100 || p < 0) { showMessage(true, 'Obtained marks percentage shouldn\'t more than 100.00'); return false; }
+		}
+	}
+	return true;
+}
+
+
+/* Student documents required until the roll number is generated: student Id proof,
+   a parent's Aadhaar (father or mother), student image, sign and thumb. Parent sign and other documents are optional. */
+function validateMandatoryStudentDocs() {
+	if ($('#docsMandatory').val() != 'true' || $('#fileFormASide1').length == 0) {
+		return true;
+	}
+	var required = [['fileIdProof', 'Student Id Proof'],
+		['fileStudentImg', 'Student Image'], ['fileStudentSign', 'Student Sign'], ['fileStudentThumb', 'Student Thumb']];
+	for (var i = 0; i < required.length; i++) {
+		if (prevUploadedName(required[i][0]) == '') {
+			showMessage(true, 'Please upload ' + required[i][1]);
+			return false;
+		}
+	}
+	if ($('#fileFatherAadhaar').length && prevUploadedName('fileFatherAadhaar') == '' && prevUploadedName('fileMotherAadhaar') == '') {
+		showMessage(true, "Please upload the father's or mother's Id Proof");
+		return false;
+	}
+	return true;
+}
+
+/** True when the student already has a roll number (third approval done). */
+function isRollNoGenerated() {
+	return $('#docsMandatory').length > 0 && $('#docsMandatory').val() == 'false';
+}
+
+/**
+ * Roll number generated: after the previous qualification is saved, open the current subject modal so the
+ * current subjects are checked against the changed previous subjects before the form is saved.
+ */
+function openCurrentSubjectAfterPrevious() {
+	if (!isRollNoGenerated()) {
+		return;
+	}
+	// Open it once the previous qualification modal has finished closing, so the two never overlap.
+	var opened = false;
+	var open = function () {
+		if (opened) { return; }
+		opened = true;
+		showCurrentSubject(true);
+	};
+	$('#previousQualificationModal').one('hidden.bs.modal', open);
+	setTimeout(function () {
+		if (!$('#previousQualificationModal').is(':visible')) { open(); }
+	}, 800);
+}
+
+/** Min / max subjects for the grade, read from the subject rows (selectSubject(this, flag, min, max)). */
+function currentSubjectLimits() {
+	var min = NaN, max = NaN;
+	$('#mandatorySubjects tbody tr, #optionalSubjects tbody tr').each(function () {
+		var m = /selectSubject\(\s*this\s*,\s*\w+\s*,\s*(\d+)\s*,\s*(\d+)/.exec($(this).attr('onclick') || '');
+		if (m) { min = parseInt(m[1], 10); max = parseInt(m[2], 10); return false; }
+	});
+	if (isNaN(min) || isNaN(max)) {
+		var b = /addStudentWarning\([^)]*?,\s*(\d+)\s*,\s*(\d+)\s*\)/.exec($('button[onclick^="addStudentWarning"]').attr('onclick') || '');
+		if (b) { min = parseInt(b[1], 10); max = parseInt(b[2], 10); }
+	}
+	return { min: min, max: max };
+}
+
+/** The subject count checks of the form's Save, run on the current subject modal's Save. */
+function validateCurrentSubjectCount() {
+	calculateCurrentSubjects();
+	var count = parseInt($('#countSubject').text(), 10) || 0;
+	if ($('#overrideSubjectRules').is(':checked')) {
+		if (count < 1) { showMessage(true, 'Please select at least 1 subject.'); return false; }
+		return true;
+	}
+	var lim = currentSubjectLimits();
+	if (!isNaN(lim.min) && count < lim.min) { showMessage(true, 'Please select at least ' + lim.min + ' subject.'); return false; }
+	if (!isNaN(lim.max) && lim.max > 0 && count > lim.max) { showMessage(true, 'You can select maximum ' + lim.max + ' subject.'); return false; }
+	return true;
 }

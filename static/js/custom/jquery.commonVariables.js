@@ -128,8 +128,13 @@ function bindFileUpload(uploadIndex, uploadCategoryId, module, enrolmentNo){
 //	            		isError = true;
 //	            	}
 //            }
+            // Student image, sign, thumb and parent sign / thumb: images only (the form's Save refuses a PDF there).
+            var imageOnly = module == 'student' && $.inArray(String(uploadCategoryId), ['9','10','11','23','24']) != -1;
             if(isError){
-            		uploadErrors.push('Please upload files in following formats (jpg, jpeg, pdf or png).');
+            		uploadErrors.push(imageOnly ? 'Please upload this file in following formats (jpg, jpeg or png).'
+            				: 'Please upload files in following formats (jpg, jpeg, pdf or png).');
+            }else if(imageOnly && !acceptFileTypes.test(data.originalFiles[0]['type'])){
+            		uploadErrors.push('Please upload this file in following formats (jpg, jpeg or png).');
             }
             if(data.originalFiles[0]['size'].length && data.originalFiles[0]['size'] > 1048576) {
                 uploadErrors.push('Please upload maximum 1MB file in size.');

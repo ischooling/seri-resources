@@ -97,8 +97,28 @@ function selectSubject(src, flag, MIN_SUBJECT, MAX_SUBJECT){
 			$(src).removeClass("greenDiv");
 		}
 		calculateCurrentSubjects();
+		refreshPreviousMarksForSubjects();
+	}
+}
+
+/**
+ * Grades whose previous subjects follow the current subjects (2, 8, 9, 10) rebuild the previous marks table
+ * when a current subject changes. Other grades pick their previous subjects freely, so the table is left as
+ * it is: rebuilding it there threw away the previous marks already filled in.
+ */
+function refreshPreviousMarksForSubjects() {
+	var std = String($('#standardId').val());
+	if (std == '2' || std == '8' || std == '9' || std == '10') {
 		callPreviousSubjectList();
 	}
+}
+
+/** Subjects selected when the current subject modal was opened; its Cancel goes back to these. */
+var CURRENT_SUBJECTS_ON_OPEN = null;
+function selectedCurrentSubjectIds() {
+	var ids = [];
+	$('#mandatorySubjects tbody tr.greenDiv, #optionalSubjects tbody tr.greenDiv').each(function () { ids.push(String(this.id)); });
+	return ids;
 }
 
 function syncMandatorySubjectsWithMode() {
@@ -198,15 +218,26 @@ function setPreviousSubjects(){
 	}else{
 		needToCallPreviousSubject=false;
 	}
+	// Cancel of the current subject modal: back to the subjects selected when it was opened.
+	if (CURRENT_SUBJECTS_ON_OPEN !== null) {
+		var keep = CURRENT_SUBJECTS_ON_OPEN;
+		CURRENT_SUBJECTS_ON_OPEN = null;
+		$('#mandatorySubjects tbody tr, #optionalSubjects tbody tr').each(function () {
+			$(this).attr('class', keep.indexOf(String(this.id)) != -1 ? 'block greenDiv' : 'block');
+		});
+		calculateCurrentSubjects();
+		return;
+	}
+	var dbIds = String(PRESERVE_CURRENT_SUBJECTSDB || '').split(',');
 	$("#mandatorySubjects tbody tr").each(function() {
 		if($('#overrideSubjectRules').is(':checked')){
-			$(this).attr('class', PRESERVE_CURRENT_SUBJECTSDB.includes(this.id) ? 'block greenDiv' : 'block');
+			$(this).attr('class', dbIds.indexOf(String(this.id)) != -1 ? 'block greenDiv' : 'block');
 		}else{
 			$(this).attr('class','block greenDiv');
 		}
 	});
 	$("#optionalSubjects tbody tr").each(function() {
-		if (PRESERVE_CURRENT_SUBJECTSDB.includes(this.id)) {
+		if (dbIds.indexOf(String(this.id)) != -1) {
 			$(this).attr('class','block greenDiv');
 		}else{
 			$(this).attr('class','block');
@@ -351,6 +382,7 @@ function calculateCurrentSubjects(standardId) {
 function showCurrentSubject(flag, sessionStartDate){
 	if(flag){
 		if($('#standardId').val()>0){
+			CURRENT_SUBJECTS_ON_OPEN = selectedCurrentSubjectIds();
 			$('#currentSubjectModal').modal({backdrop: 'static', keyboard: false});
 			if($('#overrideSubjectRules').is(':checked')){
 				$("#mandatorySubjects tbody tr").removeClass("greenDiv");
@@ -523,12 +555,46 @@ function addStudentWarning(formId,moduleId, msg, openMode, MIN_SUBJECT, MAX_SUBJ
 	if(!validateRequestForAddStudent(formId,moduleId, MIN_SUBJECT, MAX_SUBJECT)){
 		return false;
 	}
+	if(!checkParentMobilesBeforeSave()){
+		return false;
+	}
 	var warningYes = "AddStudent('"+formId+"','"+moduleId+"','"+msg+"','"+openMode+"')";
 	var warningNo = "$('#warningMessageId').modal('hide');";
 	$('#warningYes').attr('onclick',warningYes);
 	$('#warningNo').attr('onclick',warningNo);
 	$('#warnningMessageText').text(msg);
 	$('#warningMessageId').modal({backdrop: 'static', keyboard: false});
+}
+
+/**
+ * Save: a father's / mother's mobile number already given for another family's student is refused here, before
+ * the "are you sure" confirmation (the same check runs again on the server when saving).
+ */
+function checkParentMobilesBeforeSave() {
+	if (!$('#fatherMobile').length && !$('#motherMobile').length) {
+		return true;
+	}
+	var ok = true;
+	$.ajax({
+		type: 'POST',
+		url: getURLForHTML('dashboard', 'student-parent-mobile-check'),
+		data: {
+			studentId: $('#studentId').val() || 0,
+			fatherName: $.trim($('#fatherName').val() || ''),
+			motherName: $.trim($('#motherName').val() || ''),
+			fatherMobile: $.trim($('#fatherMobile').val() || ''),
+			motherMobile: $.trim($('#motherMobile').val() || '')
+		},
+		dataType: 'json',
+		async: false,
+		success: function (data) {
+			if (data && data['status'] == '0' && data['message']) {
+				showMessage(true, data['message']);
+				ok = false;
+			}
+		}
+	});
+	return ok;
 }
 
 function AddStudent(formId, moduleId, msg, openMode) {
@@ -2711,7 +2777,11 @@ function validateParentContacts() {
 			return false;
 		}
 	}
-	// The student's contact number (when given) must differ from both parents' numbers; father and mother may share one.
+	// Father, mother and student each need their own number: no two of them may share one.
+	if (fm != '' && mm != '' && fm == mm) {
+		showMessage(true, "Father's and mother's mobile number must be different");
+		return false;
+	}
 	var sn = ($('#studentNumber').val() || '').replace(/[^0-9]/g, '');
 	if (sn != '' && ((fm != '' && (sn == fm || sn.slice(-fm.length) == fm)) || (mm != '' && (sn == mm || sn.slice(-mm.length) == mm)))) {
 		showMessage(true, "Student contact number must be different from the father's and mother's mobile number");
@@ -2728,17 +2798,22 @@ function validateParentContacts() {
 	return true;
 }
 
-function resendParentMobileLink(parentType, btn) {
-	var input = parentType == 'MOTHER' ? $('#motherMobile') : $('#fatherMobile');
-	if ($.trim(input.val()) != $.trim(input.attr('data-saved') || '')) {
-		showMessage(true, 'The mobile number was changed. Save the form; the link goes to the new number.');
+/* Resend the application verification link: channel 'EMAIL' to the parent's email, else to the mobile number. */
+function resendParentMobileLink(parentType, btn, channel) {
+	var byEmail = channel == 'EMAIL';
+	var prefix = parentType == 'MOTHER' ? '#mother' : '#father';
+	var input = $(prefix + (byEmail ? 'Email' : 'Mobile'));
+	// Edit page only (the View page has no inputs): a changed value has to be saved first.
+	if (input.length && $.trim(input.val()).toUpperCase() != $.trim(input.attr('data-saved') || '').toUpperCase()) {
+		showMessage(true, byEmail ? 'The email was changed. Save the form first, then send the email.'
+			: 'The mobile number was changed. Save the form; the link goes to the new number.');
 		return;
 	}
 	$(btn).prop('disabled', true);
 	$.ajax({
 		type: 'POST',
 		url: getURLForHTML('dashboard', 'resend-parent-mobile-link'),
-		data: { studentId: $('#studentId').val(), parentType: parentType },
+		data: { studentId: $('#studentId').val(), parentType: parentType, channel: byEmail ? 'EMAIL' : 'MOBILE' },
 		dataType: 'json',
 		success: function (r) {
 			showMessage(r.status != '1', r.message || 'Done');
@@ -2852,3 +2927,119 @@ function validateCurrentSubjectCount() {
 	if (!isNaN(lim.max) && lim.max > 0 && count > lim.max) { showMessage(true, 'You can select maximum ' + lim.max + ' subject.'); return false; }
 	return true;
 }
+
+/* ---- Live same-number check: father's, mother's and student's number ---- */
+// As soon as a number is complete (10 digits for +91, or on leaving the field) it is checked against the other two
+// numbers of the form, and the father's / mother's number also against other families' students on the server.
+var LIVE_NUM_SERVER = { fatherMobile: { num: '', msg: '' }, motherMobile: { num: '', msg: '' } };
+var LIVE_NUM_TIMER = {};
+
+function liveNumDigits(id) {
+	return ($('#' + id).val() || '').replace(/[^0-9]/g, '');
+}
+
+function liveNumComplete(id) {
+	var d = liveNumDigits(id);
+	if (d == '') { return false; }
+	var isd = id == 'fatherMobile' ? $('#fatherIsdCode').val() : (id == 'motherMobile' ? $('#motherIsdCode').val() : null);
+	if (isd == '91') { return d.length == 10; }
+	if ($('#' + id).data('liveLeft')) { return d.length >= 6; }
+	return d.length >= 10;
+}
+
+// Same number: equal, or the student's number ends with the parent's number (student's may carry a country code).
+function liveNumSame(a, b) {
+	if (a == '' || b == '') { return false; }
+	return a == b || (a.length > b.length ? a.slice(-b.length) == b : b.slice(-a.length) == a);
+}
+
+function liveNumShow(id, msg) {
+	var input = $('#' + id);
+	if (!input.length) { return; }
+	var holder = input.closest('.pm-wrap').length ? input.closest('.pm-wrap') : input.parent();
+	var span = holder.find('.live-num-err');
+	if (!msg) {
+		span.remove();
+		input.css('border-bottom-color', '');
+		return;
+	}
+	if (!span.length) {
+		span = $('<span class="live-num-err" style="flex:1 1 100%;display:block;color:#d9534f;font-size:12px;line-height:1.3;margin-top:3px;"></span>');
+		holder.append(span);
+	}
+	span.text(msg);
+	input.css('border-bottom-color', '#d9534f');
+}
+
+function liveNumRender() {
+	var f = liveNumComplete('fatherMobile') ? liveNumDigits('fatherMobile') : '';
+	var m = liveNumComplete('motherMobile') ? liveNumDigits('motherMobile') : '';
+	var s = $('#studentNumber').length && liveNumComplete('studentNumber') ? liveNumDigits('studentNumber') : '';
+	var msgF = '', msgM = '', msgS = '';
+	if (f != '' && m != '' && f == m) {
+		msgF = msgM = "Father's and mother's mobile number must be different";
+	}
+	if (s != '' && liveNumSame(s, f)) {
+		msgS = "Student contact number must be different from the father's mobile number";
+		msgF = msgF || "Father's mobile number must be different from the student contact number";
+	}
+	if (s != '' && liveNumSame(s, m)) {
+		msgS = msgS || "Student contact number must be different from the mother's mobile number";
+		msgM = msgM || "Mother's mobile number must be different from the student contact number";
+	}
+	if (!msgF && f != '' && LIVE_NUM_SERVER.fatherMobile.num == f) { msgF = LIVE_NUM_SERVER.fatherMobile.msg; }
+	if (!msgM && m != '' && LIVE_NUM_SERVER.motherMobile.num == m) { msgM = LIVE_NUM_SERVER.motherMobile.msg; }
+	liveNumShow('fatherMobile', msgF);
+	liveNumShow('motherMobile', msgM);
+	liveNumShow('studentNumber', msgS);
+}
+
+// Father's / mother's number against other families' students (same check as the Save).
+function liveNumServerCheck(id) {
+	clearTimeout(LIVE_NUM_TIMER[id]);
+	if (!liveNumComplete(id)) {
+		LIVE_NUM_SERVER[id] = { num: '', msg: '' };
+		liveNumRender();
+		return;
+	}
+	var num = liveNumDigits(id);
+	LIVE_NUM_TIMER[id] = setTimeout(function () {
+		$.ajax({
+			type: 'POST',
+			url: getURLForHTML('dashboard', 'student-parent-mobile-check'),
+			data: {
+				studentId: $('#studentId').val() || 0,
+				fatherName: $.trim($('#fatherName').val() || ''),
+				motherName: $.trim($('#motherName').val() || ''),
+				fatherMobile: id == 'fatherMobile' ? num : '',
+				motherMobile: id == 'motherMobile' ? num : ''
+			},
+			dataType: 'json',
+			success: function (data) {
+				if (liveNumDigits(id) != num) { return; }
+				LIVE_NUM_SERVER[id] = { num: num, msg: data && data['status'] == '0' ? (data['message'] || '') : '' };
+				liveNumRender();
+			}
+		});
+	}, 300);
+}
+
+$(document).on('input', '#fatherMobile, #motherMobile, #studentNumber', function () {
+	$(this).data('liveLeft', false);
+	if (this.id != 'studentNumber') { liveNumServerCheck(this.id); }
+	liveNumRender();
+});
+$(document).on('blur', '#fatherMobile, #motherMobile, #studentNumber', function () {
+	$(this).data('liveLeft', true);
+	if (this.id != 'studentNumber') { liveNumServerCheck(this.id); }
+	liveNumRender();
+});
+$(document).on('change', '#fatherIsdCode, #motherIsdCode', function () {
+	liveNumServerCheck(this.id == 'fatherIsdCode' ? 'fatherMobile' : 'motherMobile');
+	liveNumRender();
+});
+// The family match uses the father's and mother's names: check again when they change.
+$(document).on('change', '#fatherName, #motherName', function () {
+	liveNumServerCheck('fatherMobile');
+	liveNumServerCheck('motherMobile');
+});

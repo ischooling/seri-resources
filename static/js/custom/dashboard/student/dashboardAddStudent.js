@@ -723,6 +723,9 @@ function resetForm(formId){
 	$('#fileFormASide2').prev('span').prev('label').removeClass('green');
 	$('#fileFormASide2').prev('span').prev('label').html('<i class="fa fa-cloud-upload"></i> Click here to upload');
 	$('#fileFormASide2').prev('span').html('');
+	$('#fileFormASide3').prev('span').prev('label').removeClass('green');
+	$('#fileFormASide3').prev('span').prev('label').html('<i class="fa fa-cloud-upload"></i> Click here to upload');
+	$('#fileFormASide3').prev('span').html('');
 	$('#fileFormBSide1').prev('span').prev('label').removeClass('green');
 	$('#fileFormBSide1').prev('span').prev('label').html('<i class="fa fa-cloud-upload"></i> Click here to upload');
 	$('#fileFormBSide1').prev('span').html('');
@@ -1037,6 +1040,15 @@ function getRequestForAddStudent(formId,moduleId){
 				
 			}else{
 				addStudentListDTO['formBackSideADoc'] = imageName;
+			}
+		}
+		
+		if ($("#fileFormASide3").length) {
+			addStudentListDTO['formBackSideA2Doc'] = '';
+			var imageName = $("#fileFormASide3").prev('span').prev('label').text().trim()
+			if(imageName!='' && imageName!='Click here to upload'
+					&& $.inArray($.trim(imageName.split('.').pop().toLowerCase()), ['gif','png','jpg','jpeg','pdf']) != -1){
+				addStudentListDTO['formBackSideA2Doc'] = imageName;
 			}
 		}
 		
@@ -1481,8 +1493,13 @@ function validateRequestForAddStudent(formId,moduleId, MIN_SUBJECT, MAX_SUBJECT)
 				showMessage(true, 'Please select status');
 				return false
 			}
-			if ($("#reason").val()==undefined || $("#reason").val()=="") {
+			// Spaces / blank lines only are not a comment: the server does not save them, and the 3rd approval stays locked.
+			if ($("#reason").val()==undefined || $.trim($("#reason").val())=="") {
 				showMessage(true, 'Comment is required');
+				return false
+			}
+			if ($.trim($("#reason").val()).length < 5) {
+				showMessage(true, 'Comment must be at least 5 characters');
 				return false
 			}
 		}
@@ -2198,6 +2215,14 @@ function getRequestForStudentDocs(formId,moduleId){
 			studentPdfUploadDTO['formBackSideA'] = imageName;
 		}
 	}
+
+	// Examination Form back page 2 (grade-wise Examination Form only).
+	var imageName = $("#fileFormASide3").prev('span').prev('label').text().trim()
+	if(imageName!='' && imageName!='Click here to upload'){
+		if ($.inArray($.trim(imageName.split('.').pop().toLowerCase()), ['gif','png','jpg','jpeg','pdf']) != -1){
+			studentPdfUploadDTO['formBackSideA2'] = imageName;
+		}
+	}
 	
 	var imageName = $("#fileFormBSide1").prev('span').prev('label').text().trim()
 	if(imageName!='' && imageName!='Click here to upload'){
@@ -2228,8 +2253,10 @@ function validateRequestForStudentDocs(formId,moduleId){
 	var fileFormASide2 = $("#fileFormASide2").prev('span').prev('label').text().trim();
 	var fileFormBSide1 = $("#fileFormBSide1").prev('span').prev('label').text().trim();
 	var fileFormBSide2 = $("#fileFormBSide2").prev('span').prev('label').text().trim();
+	var fileFormASide3 = $("#fileFormASide3").prev('span').prev('label').text().trim();
 	
-	if(fileFormASide1=='Click here to upload' && fileFormASide2=='Click here to upload' && fileFormBSide1=='Click here to upload' && fileFormBSide2=='Click here to upload'){
+	if(fileFormASide1=='Click here to upload' && fileFormASide2=='Click here to upload' && fileFormBSide1=='Click here to upload' && fileFormBSide2=='Click here to upload'
+			&& (fileFormASide3=='' || fileFormASide3=='Click here to upload')){
 		showMessage(true, 'please upload atleast one docs');
 		return false
 	}
@@ -2242,6 +2269,12 @@ function validateRequestForStudentDocs(formId,moduleId){
 	if(fileFormASide2!='' && fileFormASide2!='Click here to upload'){
 		if ($.inArray($.trim(fileFormASide2.split('.').pop().toLowerCase()), ['gif','png','jpg','jpeg','pdf']) == -1){
 			showMessage(true, 'please upload only correct format extension of fileFormASide2');
+			return false
+		}
+	}
+	if(fileFormASide3!='' && fileFormASide3!='Click here to upload'){
+		if ($.inArray($.trim(fileFormASide3.split('.').pop().toLowerCase()), ['gif','png','jpg','jpeg','pdf']) == -1){
+			showMessage(true, 'please upload only correct format extension of Back Page 2');
 			return false
 		}
 	}
